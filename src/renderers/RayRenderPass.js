@@ -106,6 +106,7 @@ export default class RayRenderPass extends RenderPass {
     // just try removing from both for simplicity
     super.removeObject(obj);
     this.objects.delete(obj);
+    this.lights.delete(obj);
   }
 
   /**

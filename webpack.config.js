@@ -10,7 +10,8 @@ const exampleNames = [
   "textures",
   "ray",
   "armature",
-  "rendertargets"
+  "rendertargets",
+  "switch"
 ];
 
 const configs = exampleNames.map((name) => ({

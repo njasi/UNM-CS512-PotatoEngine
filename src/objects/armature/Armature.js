@@ -214,7 +214,7 @@ export default class Armature {
         radius,
         colorJoint,
         rayObject,
-        rayMaterialBone,
+        rayMaterialJoint,
       );
 
       jointObj.position = [...joint.restPosition];
@@ -368,9 +368,14 @@ function _makeBone(
     return undefined;
   }
 
+  // this should be just like the bvh loader rotation
+  // but im not sure
+  const rotationX = -Math.atan2(y, Math.hypot(x, z));
+  const rotationY = Math.atan2(x, z);
+
   if (rayObject) {
     return new RayObject(label, RayObject.OBJECT_TYPE_CYLINDER, {
-      position: [0, 0, len / 2],
+      position: [0, len / 2, 0],
       rotation: [rotationX, rotationY, 0],
       radius,
       height: len,
@@ -387,10 +392,6 @@ function _makeBone(
   bonePrim.generateColors(color);
   const bone = bonePrim.toSceneObject(label);
 
-  // this should be just like the bvh loader rotation
-  // but im not sure
-  const rotationX = -Math.atan2(y, Math.hypot(x, z));
-  const rotationY = Math.atan2(x, z);
   bone.rotation = [rotationX, rotationY, 0];
 
   return bone;

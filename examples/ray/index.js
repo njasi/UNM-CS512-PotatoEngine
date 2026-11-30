@@ -166,9 +166,12 @@ let lightSphere2;
  * - the segments of the arm
  */
 function initSceneObjects() {
-  armatureObject = armature.generateArmatureObject({ rayObject: true });
+  armatureObject = armature.generateArmatureObject({
+    rayObject: true,
+    rayMaterialBone: -2,
+    rayMaterialJoint: -5,
+  });
   armatureObject.position = [-10, 0, 0];
-
 
   sphere = new RayObject("testSphere", RayObject.OBJECT_TYPE_SPHERE, {
     radius: 2,
@@ -233,7 +236,6 @@ function updateScene(dt) {
 
   sphere.position[0] = 5 * Math.sin(scene.time / 500);
   sphere.position[1] = 5 * -Math.cos(scene.time / 500);
-
 
   armature.getJoint(1).rotation[0] += dt;
   armature.getJoint(1).rotation[1] += dt;

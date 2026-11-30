@@ -199,6 +199,8 @@ export default class RayRenderPass extends RenderPass {
 
     shaderProgram.uniforms.u_fov = -scene.camera.fov;
 
+    shaderProgram.uploadSkyUniforms(gl);
+
     const seenTextures = new Set();
     for (const mat of this.materials) {
       const tl = mat.textureMapLabel;

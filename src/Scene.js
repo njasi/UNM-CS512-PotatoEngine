@@ -349,6 +349,9 @@ export default class Scene {
    * @param {Object} [options={}]
    * @param {string | undefined} [options.vertLabel=vertShaderUrl.split("/").pop()] set to override vertex shader label
    * @param {string | undefined} [options.fragLabel=fragShaderUrl.split("/").pop()] set to override fragment shader label
+   * @param {Object<string, string>} [options.includes={}] swap `#include` files in both shaders,
+   *   name as written in the shader -> url (relative to the page), eg { "sky.frag": "./mySky.frag" }.
+   *   The shaders get their own labels (eg ray+mySky.frag) so they don't clash with the unswapped ones.
    * @returns {ShaderProgram}
    */
   createProgram(
@@ -356,11 +359,17 @@ export default class Scene {
     vertShaderUrl,
     fragShaderUrl,
     wrapperClass = ShaderProgram,
-    {
-      vertLabel = vertShaderUrl.split("/").pop(),
-      fragLabel = fragShaderUrl.split("/").pop(),
-    } = {},
+    { vertLabel = undefined, fragLabel = undefined, includes = {} } = {},
   ) {
+    // eg "ray.frag" with { "sky.frag": "./mySky.frag" } -> "ray+mySky.frag"
+    const swapSuffix = Object.values(includes)
+      .map((url) => "+" + url.split("/").pop().replace(/\.[^.]*$/, ""))
+      .join("");
+    const defaultLabel = (url, ext) =>
+      url.split("/").pop().replace(new RegExp(`\\${ext}$`), swapSuffix + ext);
+    vertLabel ??= defaultLabel(vertShaderUrl, ".vert");
+    fragLabel ??= defaultLabel(fragShaderUrl, ".frag");
+
     if (!vertLabel.endsWith(".vert")) {
       throw new Error(`Vertex shader should end in .vert: ${vertShaderUrl}`);
     }
@@ -373,7 +382,13 @@ export default class Scene {
       this.getShader(vertLabel);
     } catch {
       this.addShader(
-        new Shader(vertLabel, this.gl.VERTEX_SHADER, vertShaderUrl),
+        new Shader(
+          vertLabel,
+          this.gl.VERTEX_SHADER,
+          vertShaderUrl,
+          undefined,
+          includes,
+        ),
       );
     }
 
@@ -381,7 +396,13 @@ export default class Scene {
       this.getShader(fragLabel);
     } catch {
       this.addShader(
-        new Shader(fragLabel, this.gl.FRAGMENT_SHADER, fragShaderUrl),
+        new Shader(
+          fragLabel,
+          this.gl.FRAGMENT_SHADER,
+          fragShaderUrl,
+          undefined,
+          includes,
+        ),
       );
     }
 

@@ -11,6 +11,12 @@ import { RayMaterial } from "../materials";
 import DataTexture from "../textures/DataTexture";
 import { RayObject, SceneObject } from "../objects";
 import ShaderProgram from "./ShaderProgram";
+import {
+  initSkyUniforms,
+  isSkyUniform,
+  seedSkyUniforms,
+  uploadSkyUniforms,
+} from "./skyUniforms";
 
 /**
  * Phong shader program class, I'm just using it to tack on another uniform for free
@@ -99,6 +105,8 @@ export default class RayShaderProgram extends ShaderProgram {
     this.maxLights = 146;
     this.maxObjects = 146;
     this.maxMaterials = 204;
+
+    seedSkyUniforms(this);
   }
 
   /**
@@ -160,6 +168,8 @@ export default class RayShaderProgram extends ShaderProgram {
 
     gl.useProgram(this.program);
 
+    initSkyUniforms(this, gl);
+
     this.uniforms.u_glassMode = 2;
     this.uniforms.u_shadowMode = 1;
     this.uniforms.u_resolution = new Float32Array([
@@ -188,5 +198,25 @@ export default class RayShaderProgram extends ShaderProgram {
     this.materialDataTexture = new DataTexture(gl);
     this.objectDataTexture = new DataTexture(gl);
     this.lightDataTexture = new DataTexture(gl);
+  }
+
+  /**
+   * Sky uniforms are only stored when set, then uploaded in uploadSkyUniforms
+   * while this program is bound. Everything else goes through the normal path.
+   */
+  _setUniform(loc, value, gl = this._gl) {
+    if (isSkyUniform(loc)) {
+      return;
+    }
+    super._setUniform(loc, value, gl);
+  }
+
+  /**
+   * Upload the current sky uniform values as floats.
+   * Called every frame by RayRenderPass with this program bound.
+   * @param {WebGL2RenderingContext} gl
+   */
+  uploadSkyUniforms(gl = this._gl) {
+    uploadSkyUniforms(this, gl);
   }
 }

@@ -1213,6 +1213,9 @@ vec3 traceShadow(HitData hit, Object light, int sampleNum, int lightNum) {
   return transmittance * (diff * falloff);
 }
 
+// vec4 sky(Ray ray), the background for rays that hit nothing
+#include "sky.frag"
+
 vec3 trace(Ray ray, int sampleNum) {
   vec3 color = vec3(0.0f);
   vec3 attenuation = vec3(1.0f);
@@ -1222,8 +1225,7 @@ vec3 trace(Ray ray, int sampleNum) {
     HitData hit = traceScene(ray, true);
 
     if(!hit.hit) {
-      float t = 0.5f * (ray.direction.y + 1.0f);
-      color += attenuation * mix(vec3(0.09f, 0.12f, 0.18f), vec3(0.18f, 0.21f, 0.27f), t);  // sky
+      color += attenuation * sky(ray).rgb;
       break;
     }
 

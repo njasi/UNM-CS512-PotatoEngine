@@ -591,6 +591,24 @@ vec2 calculateCubeUV(
   return uv + 0.5f;
 }
 
+// cylinder uv, trivial in comparison lol
+vec2 calculateCylinderUV(
+  vec3 localPoint,
+  vec3 localNormal,
+  Cylinder cylinder
+) {
+  vec3 p = localPoint - cylinder.center;
+
+  if(abs(localNormal.z) > 0.9f) {
+    return p.xy / (2.0f * cylinder.r) + 0.5f;
+  }
+
+  float u = atan(p.y, p.x) / (2.0f * PI) + 0.5f;
+  float v = (p.z + 0.5f * cylinder.h) / cylinder.h;
+
+  return vec2(u, v);
+}
+
 // cone uv, much simpler then cone intersect lol
 vec2 calculateConeUV(
   vec3 localPoint,
@@ -679,6 +697,79 @@ bool intersectCube(Cube cube, Ray ray, out float t, out vec3 normal) {
   else
     normal = vec3(0.0f, 0.0f, sign(local.z));
   return true;
+}
+
+// cylinder intersection
+bool intersectCylinder(
+  Cylinder cylinder,
+  Ray ray,
+  out float t,
+  out vec3 n
+) {
+
+  vec3 oc = ray.origin - cylinder.center;
+  float halfH = 0.5f * cylinder.h;
+
+  float bestT = 1e30f;
+  vec3 bestNormal = vec3(0.0f);
+  bool hit = false;
+
+  // sides (x^2 + y^2 = r^2)
+  float a = dot(ray.direction.xy, ray.direction.xy);
+
+  if(a > EPSILON) {
+    float b = dot(oc.xy, ray.direction.xy);
+    float c = dot(oc.xy, oc.xy) - cylinder.r * cylinder.r;
+    float disc = b * b - a * c;
+
+    if(disc >= 0.0f) {
+      float sqrtDisc = sqrt(disc);
+      float sideT0 = (-b - sqrtDisc) / a;
+      float sideT1 = (-b + sqrtDisc) / a;
+
+      float z0 = oc.z + sideT0 * ray.direction.z;
+      if(sideT0 > EPSILON_NORM && sideT0 < bestT && abs(z0) <= halfH) {
+        vec3 p = oc + sideT0 * ray.direction;
+        bestT = sideT0;
+        bestNormal = normalize(vec3(p.xy, 0.0f));
+        hit = true;
+      }
+
+      float z1 = oc.z + sideT1 * ray.direction.z;
+      if(sideT1 > EPSILON_NORM && sideT1 < bestT && abs(z1) <= halfH) {
+        vec3 p = oc + sideT1 * ray.direction;
+        bestT = sideT1;
+        bestNormal = normalize(vec3(p.xy, 0.0f));
+        hit = true;
+      }
+
+    }
+  }
+
+  // flat caps
+  if(abs(ray.direction.z) > EPSILON) {
+    for(int i = 0; i < 2; ++i) {
+      float capZ = (i == 0) ? -halfH : halfH;
+      float capT = (capZ - oc.z) / ray.direction.z;
+
+      if(capT > EPSILON_NORM && capT < bestT) {
+        vec2 p = oc.xy + capT * ray.direction.xy;
+
+        if(dot(p, p) <= cylinder.r * cylinder.r) {
+          bestT = capT;
+          bestNormal = (i == 0) ? vec3(0.0f, 0.0f, -1.0f) : vec3(0.0f, 0.0f, 1.0f);
+          hit = true;
+        }
+      }
+    }
+  }
+
+  if(hit) {
+    t = bestT;
+    n = bestNormal;
+  }
+
+  return hit;
 }
 
 // finite / infinite plane intersection
@@ -961,7 +1052,8 @@ bool intersectObject(
     Torus t = Torus(center, obj.centerRadius.w, obj.options.x);
     didHit = intersectTorus(t, localRay, localT, localNormal);
   } else if(type == OBJECT_TYPE_CYLINDER) {
-    // TODO
+    Cylinder c = Cylinder(center, obj.centerRadius.w, obj.options.x, 0.f, false, 0);
+    didHit = intersectCylinder(c, localRay, localT, localNormal);
   } else if(type == OBJECT_TYPE_RECT) {
     Rect rect = Rect(center, obj.centerRadius.w, obj.options.x, obj.options.y);
     didHit = intersectRect(rect, localRay, localT, localNormal);
@@ -990,7 +1082,8 @@ bool intersectObject(
     // Torus t = Torus(center, obj.centerRadius.w, obj.options.x);
     uv = vec2(0);
   } else if(type == OBJECT_TYPE_CYLINDER) {
-    uv = vec2(0);
+    Cylinder c = Cylinder(center, obj.centerRadius.w, obj.options.x, 0.f, false, 0);
+    uv = calculateCylinderUV(p, localNormal, c);
   } else if(type == OBJECT_TYPE_RECT) {
     Rect rect = Rect(center, obj.centerRadius.w, obj.options.x, obj.options.y);
     uv = calculateRectUV(p, localNormal, rect);

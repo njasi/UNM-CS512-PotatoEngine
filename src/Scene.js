@@ -73,6 +73,10 @@ export default class Scene {
     this.passes = new Map(); // TODO this guy really should be explicitly ordered
     this.renderTargets = new Map();
 
+    // fast scene switch
+    this._sceneStates = new Map();
+    this.currentSceneState = undefined;
+
     // background color of the scene
     // TODO skybox
     this.background = rgba(64, 112, 255, 1);
@@ -97,6 +101,7 @@ export default class Scene {
     this.camera = new Camera(this.canvas.width / this.canvas.height);
 
     this.updateCB = undefined;
+    this.sceneUpdateCB = undefined;
     // bind this to the renderer so we dont have context issues
     this.render = this.render.bind(this);
 
@@ -107,7 +112,7 @@ export default class Scene {
     this.defaultPasses = [RENDER_PASS_BASIC];
     this.previousRender = undefined;
 
-    // ping & pong pass results 
+    // ping & pong pass results
     this.createRenderTarget(RenderPass.TARGET_PING);
     this.createRenderTarget(RenderPass.TARGET_PONG);
   }
@@ -513,10 +518,42 @@ export default class Scene {
     return this.passes.delete(label);
   }
 
+  /**
+   * enable or disable a renderpass without removing it from the scene
+   * @param {string} label
+   * @param {boolean} enabled
+   */
+  setRenderPassEnabled(label, enabled) {
+    const pass = this.getRenderPass(label);
+    pass.enabled = enabled;
+  }
+
+  /**
+   * toggle a renderpass's enabled state and return the new state
+   * @param {string} label
+   * @returns {boolean}
+   */
+  toggleRenderPass(label) {
+    const pass = this.getRenderPass(label);
+    const next = !(pass.enabled ?? true);
+    pass.enabled = next;
+    return next;
+  }
+
+  /**
+   * check if a render pass is currently enabled (defaults to true).
+   * @param {string} label
+   * @returns {boolean}
+   */
+  isRenderPassEnabled(label) {
+    const pass = this.getRenderPass(label);
+    return pass.enabled ?? true;
+  }
+
   /////////////////////////////
   // RENDERTARGET MANAGEMENT //
   /////////////////////////////
-  // these are really just a subsection of renderpasses, but i like 
+  // these are really just a subsection of renderpasses, but i like
   // making these sections, they look nice lol
 
   /**
@@ -575,7 +612,7 @@ export default class Scene {
 
   /**
    * record the output for later
-   * 
+   *
    * NOTE: only records color texture for now, maybe handle depth later idk
    *
    * @param {RenderPass} pass
@@ -740,6 +777,163 @@ export default class Scene {
     return this.textures.delete(label);
   }
 
+  /////////////////////
+  // SCENE SWITCHING //
+  /////////////////////
+
+  /**
+   *
+   * @param {*} name
+   * @param {Object} [options={}]
+   * @param {*} options.objects   array of object information: {object, programLabel, materialLabel, options}
+   * @param {*} options.lights    array of light instances
+   * @param {*} options.background    background color (optional)
+   * @param {number} [options.rotationX=0]
+   * @param {number} [options.rotationY=0]
+   * @param {*} options.passes  map of renderpasses that should be enabled: [{label: bool}]
+   * @param {*} options.setup     callback to setup the obejcts in the scene
+   * @param {*} options.onEnter   callback for when we trigger the scene (optional)
+   * @param {*} options.onExit    callback for when we leave the scene (optional)
+   * @param {*} options.update    per frame update function (optional)
+   */
+  registerSceneState(
+    name,
+    {
+      objects,
+      lights,
+      background,
+      rotationX = 0,
+      rotationY = 0,
+      passes,
+      setup,
+      onEnter,
+      onExit,
+      update,
+    } = {},
+  ) {
+    this._sceneStates.set(name, {
+      name,
+      initialized: false,
+      objects: objects ?? [],
+      lights: lights ?? [],
+      background: background,
+      rotationX: rotationX ?? 0,
+      rotationY: rotationY ?? 0,
+      passes: passes ?? null,
+      setup: setup ?? null,
+      onEnter: onEnter ?? null,
+      onExit: onExit ?? null,
+      update: update ?? null,
+    });
+  }
+
+  /**
+   * clear scene-specific objects and lights while keeping shared
+   * shaders, programs, materials, textures, render passes, and render targets
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.disposeBuffers=false]
+   */
+  clearSceneContent({ disposeBuffers = false } = {}) {
+    const objectLabels = [...this.objects.keys()];
+    for (const label of objectLabels) {
+      const obj = this.getObject(label);
+      if (!obj) continue;
+
+      if (disposeBuffers) {
+        this.removeObject(label, { removeChildren: true });
+      } else {
+        // remove without deleting the associated buffers
+        this.objects.delete(label);
+        this.updateList.delete(label);
+        for (const pass of this.passes.values()) {
+          pass.removeObject(obj);
+        }
+      }
+    }
+
+    for (const lightLabel of [...this.lights.keys()]) {
+      this.removeLight(lightLabel);
+    }
+
+    this.activeProgram = undefined;
+    this._clearActiveMaterial();
+  }
+
+  /**
+   * switch to a previously registered state
+   *
+   * @param {string} name
+   * @param {Object} [options]
+   * @param {boolean} [options.disposePreviousBuffers=false]
+   */
+  switchScene(name, { disposePreviousBuffers = false } = {}) {
+    if (!this._sceneStates || !this._sceneStates.has(name)) {
+      throw new Error(`Scene state "${name}" has not been registered`);
+    }
+
+    const prevState = this.currentSceneState
+      ? this._sceneStates.get(this.currentSceneState)
+      : undefined;
+    const nextState = this._sceneStates.get(name);
+
+    if (prevState?.onExit) {
+      prevState.onExit(this);
+    }
+
+    this.clearSceneContent({ disposeBuffers: disposePreviousBuffers });
+
+    // lazy setup on first switch
+    if (!nextState.initialized && typeof nextState.setup === "function") {
+      const built = nextState.setup(this) || {};
+      if (built.objects) {
+        nextState.objects = built.objects;
+      }
+      if (built.lights) {
+        nextState.lights = built.lights;
+      }
+      nextState.initialized = true;
+    }
+
+    // add lights & objects to scene
+    for (const light of nextState.lights) {
+      this.addLight(light);
+    }
+    for (const entry of nextState.objects) {
+      if (entry instanceof SceneObject) {
+        this.addObject(entry);
+      } else {
+        const { object, programLabel, materialLabel, options = {} } = entry;
+        this.addObject(object, programLabel, materialLabel, options);
+      }
+    }
+
+    // scene settings
+    if (nextState.background !== undefined) {
+      this.background = nextState.background;
+    }
+    this.setRotation(nextState.rotationX, nextState.rotationY);
+
+    if (nextState.passes) {
+      for (const [passLabel, enabled] of Object.entries(nextState.passes)) {
+        this.setRenderPassEnabled(passLabel, Boolean(enabled));
+      }
+    }
+
+    this.sceneUpdateCB = nextState.update ? nextState.update.bind(this) : undefined;
+    this.currentSceneState = name;
+
+    if (nextState.onEnter) {
+      nextState.onEnter(this);
+    }
+
+    this.startTime = Date.now();
+    this.time = 0;
+
+    const rayPass = this.getRenderPass(RayRenderPass.RENDER_PASS_RAY);
+  }
+  
+
   /////////////////////////////
   // SCENE UPDATE MANAGEMENT //
   /////////////////////////////
@@ -771,6 +965,9 @@ export default class Scene {
 
     if (!!this.updateCB) {
       this.updateCB(dt);
+    }
+    if (!!this.sceneUpdateCB) {
+      this.sceneUpdateCB(dt);
     }
     this.updateList.forEach((obj) => {
       if (!obj.child) {
@@ -904,7 +1101,14 @@ export default class Scene {
       this._clearActiveMaterial();
 
       if (!!pass.updateUniforms) {
-        pass.updateUniforms(this.gl, shaderProgram, this, pass, matOverride, inputs);
+        pass.updateUniforms(
+          this.gl,
+          shaderProgram,
+          this,
+          pass,
+          matOverride,
+          inputs,
+        );
       }
 
       return;
@@ -938,7 +1142,14 @@ export default class Scene {
         this._updateShaderLights(shaderProgram, lightTransformation);
 
         if (!!pass.updateUniforms) {
-          pass.updateUniforms(this.gl, shaderProgram, this, pass, matOverride, inputs);
+          pass.updateUniforms(
+            this.gl,
+            shaderProgram,
+            this,
+            pass,
+            matOverride,
+            inputs,
+          );
         }
 
         //
@@ -978,7 +1189,7 @@ export default class Scene {
   render() {
     const nextTime = Date.now() - this.startTime;
     const dt = nextTime - this.time;
-    
+
     // delta time since start in ms
     this.update(dt / 1000);
     this.time = nextTime;

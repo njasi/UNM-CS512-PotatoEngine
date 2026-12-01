@@ -25,6 +25,7 @@ class Camera {
       "yaw",
       "pitch",
       "speed",
+      "free"
     ];
   
   /**

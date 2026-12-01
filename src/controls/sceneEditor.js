@@ -388,7 +388,11 @@ function appendInputControlRow(target, property, config, scene, panel) {
     if (type === "boolean") {
       input.type = "checkbox";
       input.classList.add("form-check-input", "mt-0");
-
+      input.classList.remove("form-control")
+      input.addEventListener(
+        "input",
+        updatePropertyHandler(target, property)
+      )
       syncFunction = () => {
         input.checked = Boolean(target[property]);
       };

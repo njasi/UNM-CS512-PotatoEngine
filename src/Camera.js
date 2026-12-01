@@ -37,6 +37,8 @@ class Camera {
    * @param {number} zNear
    * @param {number} zFar
    * @param {number} orthoSize
+   * @param {number} [speed=5] 
+   * @param {boolean} [free=true] 
    */
   constructor(
     aspect,
@@ -48,6 +50,7 @@ class Camera {
     zFar = 100,
     orthoSize = 2.5,
     speed = 5,
+    free = true
   ) {
     this.x = x;
     this.y = y;
@@ -62,6 +65,7 @@ class Camera {
     this.zFar = zFar;
     this.orthoSize = orthoSize;
     this.speed = speed
+    this.free = free
 
     this.projection = this.createPerspectiveProjection();
   }

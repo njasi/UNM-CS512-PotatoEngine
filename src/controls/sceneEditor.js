@@ -355,6 +355,10 @@ function appendInputControlRow(target, property, config, scene, panel) {
     const group = document.createElement("div");
     group.className = "d-flex gap-1";
 
+    if(!target[property]){
+      return;
+    }
+
     for (let i = 0; i < target[property].length; i++) {
       const input = document.createElement("input");
       input.className = "form-control form-control-sm";

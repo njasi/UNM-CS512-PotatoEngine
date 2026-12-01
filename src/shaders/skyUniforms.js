@@ -15,6 +15,7 @@ export const SKY_UNIFORMS = {
   u_skyVec3: 3,
   u_skyFloat0: 1,
   u_skyFloat1: 1,
+  u_skyState: 1,
 };
 
 /**
@@ -33,6 +34,7 @@ export function seedSkyUniforms(program) {
   program.uniforms.u_skyVec3 = new Float32Array([0, 0, 0]);
   program.uniforms.u_skyFloat0 = 0;
   program.uniforms.u_skyFloat1 = 0;
+  program.uniforms.u_skyState = 0;
 }
 
 /**

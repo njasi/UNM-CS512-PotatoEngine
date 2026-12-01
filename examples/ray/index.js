@@ -16,6 +16,7 @@ import {
   RayRenderPass,
 } from "../../src/renderers";
 import ProceduralMaterialProgram from "../../src/shaders/ProceduralMaterialProgram";
+import { Armature } from "../../src/objects/armature";
 
 const SHADER_PROGRAM_RAY = "ray";
 const SHADER_PROGRAM_PROCEDURAL = "SHADER_PROGRAM_PROCEDURAL";
@@ -141,6 +142,22 @@ function addMaterials() {
   scene.addMaterial(proceduralMaterial, SHADER_PROGRAM_RAY);
 }
 
+let armature;
+/**
+ * Setup the basic armature (stolen from the armature example)
+ */
+function initArmatureStructure() {
+  armature = new Armature("testArmature");
+  const j0 = armature.addJoint("rootJoint", { restPosition: [0, 0, 0] });
+  const j1 = armature.addJoint("secondJoint", { restPosition: [0, 1, 0] });
+  const j2 = armature.addJoint("thirdJoint", { restPosition: [0, 1, 0] });
+
+  armature.addBone("root-second", { headJointId: j0.id, tailJointId: j1.id });
+  armature.addBone("second-third", { headJointId: j1.id, tailJointId: j2.id });
+}
+initArmatureStructure();
+
+let armatureObject;
 let sphere;
 let lightSphere;
 let lightSphere2;
@@ -149,6 +166,13 @@ let lightSphere2;
  * - the segments of the arm
  */
 function initSceneObjects() {
+  armatureObject = armature.generateArmatureObject({
+    rayObject: true,
+    rayMaterialBone: -2,
+    rayMaterialJoint: -5,
+  });
+  armatureObject.position = [-10, 0, 0];
+
   sphere = new RayObject("testSphere", RayObject.OBJECT_TYPE_SPHERE, {
     radius: 2,
     materialIndex: -3,
@@ -194,6 +218,9 @@ function initSceneObjects() {
   scene.addObject(lightSphere, SHADER_PROGRAM_RAY);
   scene.addObject(cube2, SHADER_PROGRAM_RAY);
   scene.addObject(cube3, SHADER_PROGRAM_RAY);
+  scene.addObject(armatureObject, SHADER_PROGRAM_RAY, undefined, {
+    addChildren: true,
+  });
 }
 
 flight.setupMouseControls(scene, {
@@ -209,6 +236,10 @@ function updateScene(dt) {
 
   sphere.position[0] = 5 * Math.sin(scene.time / 500);
   sphere.position[1] = 5 * -Math.cos(scene.time / 500);
+
+  armature.getJoint(1).rotation[0] += dt;
+  armature.getJoint(1).rotation[1] += dt;
+  armature.getJoint(1).rotation[2] += dt;
 }
 
 /**

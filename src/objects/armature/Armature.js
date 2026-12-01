@@ -5,6 +5,7 @@
 import { vec3 } from "../../util";
 import { rgb } from "../../util/color";
 import { generateCylinder, generateSphere } from "../primitives";
+import RayObject from "../RayObject";
 import SceneObject from "../SceneObject";
 import ArmatureBone from "./ArmatureBone";
 import ArmatureJoint from "./ArmatureJoint";
@@ -158,6 +159,8 @@ export default class Armature {
    * @param {number[]} [options.colorJoint=rgb(255, 255, 255)]
    * @param {string} [options.prefix=""]
    * @param {number} [options.rootJointId=this.rootJointId]
+   * @param {number} [options.rayMaterialBone=-1]
+   * @param {number} [options.rayMaterialJoint=-1]
    * @returns {SceneObject}
    */
   generateArmatureObject({
@@ -168,6 +171,8 @@ export default class Armature {
     colorJoint = rgb(255, 255, 255),
     prefix = "armature",
     rootJointId = this.rootJointId,
+    rayMaterialBone = -1,
+    rayMaterialJoint = -1,
   } = {}) {
     this.validate();
     // the parent of all other objects
@@ -177,6 +182,7 @@ export default class Armature {
       0.001,
       color,
       rayObject,
+      rayMaterialBone,
     );
     const rootJoint = this.getJoint(rootJointId);
 
@@ -208,6 +214,7 @@ export default class Armature {
         radius,
         colorJoint,
         rayObject,
+        rayMaterialJoint,
       );
 
       jointObj.position = [...joint.restPosition];
@@ -247,6 +254,7 @@ export default class Armature {
           radius,
           color,
           rayObject,
+          rayMaterialBone,
         );
 
         if (boneObj) {
@@ -277,7 +285,7 @@ export default class Armature {
   }
 
   /**
-   * Update function that the rootObject calls 
+   * Update function that the rootObject calls
    * @param {Armature} armature the armature structure that the scene object representation references (since context gets rebound to the scene object)
    * @returns {Function}
    */
@@ -292,7 +300,7 @@ export default class Armature {
 
         // TODO: bones should stretch or shrink based on the changes
         //       in joint positions, should mean scale on the z axis
-        //       with a corresponding translation 
+        //       with a corresponding translation
 
         jointObj.position = [...joint.position];
         jointObj.rotation = [...joint.rotation];
@@ -309,9 +317,24 @@ export default class Armature {
  * @param {number} radius
  * @param {*} color
  * @param {boolean} [rayObject=false]
+ * @param {number} [materialIndex=-1]
  * @returns {SceneObject}
  */
-function _makeJoint(label, segments, radius, color, rayObject = false) {
+function _makeJoint(
+  label,
+  segments,
+  radius,
+  color,
+  rayObject = false,
+  materialIndex = -1,
+) {
+  if (rayObject) {
+    return new RayObject(label, RayObject.OBJECT_TYPE_SPHERE, {
+      radius,
+      materialIndex,
+    });
+  }
+
   const sphere = generateSphere(segments, radius);
   sphere.generateColors(color);
   return sphere.toSceneObject(label);
@@ -326,14 +349,39 @@ function _makeJoint(label, segments, radius, color, rayObject = false) {
  * @param {number} radius
  * @param {number[]} color
  * @param {boolean} [rayObject=false]
+ * @param {number} [materialIndex=-1]
  */
-function _makeBone(label, offset, segments, radius, color, rayObject = false) {
+function _makeBone(
+  label,
+  offset,
+  segments,
+  radius,
+  color,
+  rayObject = false,
+  materialIndex = -1,
+) {
   const [x, y, z] = offset;
   const len = Math.hypot(x, y, z);
 
   if (len == 0) {
     // oops all joint
     return undefined;
+  }
+
+  // this should be just like the bvh loader rotation
+  // but im not sure
+  const rotationX = -Math.atan2(y, Math.hypot(x, z));
+  const rotationY = Math.atan2(x, z);
+
+  if (rayObject) {
+    return new RayObject(label, RayObject.OBJECT_TYPE_CYLINDER, {
+      position: [0, len / 2, 0],
+      rotation: [rotationX, rotationY, 0],
+      radius,
+      height: len,
+      bulge: 0.75,
+      materialIndex,
+    });
   }
 
   const bonePrim = generateCylinder(segments, radius, len, {
@@ -344,10 +392,6 @@ function _makeBone(label, offset, segments, radius, color, rayObject = false) {
   bonePrim.generateColors(color);
   const bone = bonePrim.toSceneObject(label);
 
-  // this should be just like the bvh loader rotation
-  // but im not sure
-  const rotationX = -Math.atan2(y, Math.hypot(x, z));
-  const rotationY = Math.atan2(x, z);
   bone.rotation = [rotationX, rotationY, 0];
 
   return bone;

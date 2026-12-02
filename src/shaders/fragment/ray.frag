@@ -40,6 +40,7 @@ uniform int u_maxShadowLayers;
 uniform int u_shadowMode;
 uniform float u_shadowMixRatio;
 uniform float u_fov;
+uniform int u_maxMaterialLayers;
 
 // track the sizes of buffers, since you cant 
 // really check the buffer itself for this info
@@ -341,6 +342,9 @@ MaterialHit calculateMaterialHit(int matId, vec2 uv) {
 
   // is there some way we can cache this calculation it wont change for the key of 
   // matId, uv after all. unless the material is animated I guess
+
+  // we could use the uniform here but its a lot slower, i assume some compiler magic
+  // happens here when we use a const.
   for(int i = 0; i < 2; i++) {
     uint desc = getTextureDescriptor(selected, i);
     uint type = texDescriptorTextureType(desc);

@@ -153,6 +153,7 @@ const uint BLEND_DARKEN = 6u;
 const uint TEXTURE_ALBEDO = 0u;
 const uint TEXTURE_NORMAL = 1u;
 const uint TEXTURE_BUMP = 2u;
+const uint TEXTURE_OPTICS = 3u;
 
 // 0000000000000001 1u target first bit
 uint texDescriptorSourceType(uint descriptor) {
@@ -353,8 +354,15 @@ Material calculateMaterial(int matId, vec2 uv) {
   // hm probably need a flag for what the texture applies to, 
   // could use the floats in the .w position of the material as a weight ig
   // selected.ka = ;
-  selected.kd = textureColor;
-  selected.ks = textureColor;
+  if(type == TEXTURE_ALBEDO) {
+    selected.kd = textureColor;
+    selected.ks = textureColor;
+  } else if(type == TEXTURE_OPTICS) {
+    selected.optics.z = textureColor.b;
+    // scale from the 0-1 rgb range to something more usable
+    // i should really note this elsewhere but im tired sorry
+    selected.optics.xy = 32.f * textureColor.xy;
+  }
 
   // will also need to make a different wrapper struct to support normals and stuff
   return selected;

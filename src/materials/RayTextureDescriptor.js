@@ -29,10 +29,12 @@ const BLEND_MODES = {
 export const TEXTURE_ALBEDO = 0;
 export const TEXTURE_NORMAL = 1;
 export const TEXTURE_BUMP = 2;
+export const TEXTURE_OPTICAL = 3;
 const TEXTURE_TYPES = {
   0: "ALBEDO",
   1: "NORMAL",
   2: "BUMP",
+  3: "OPTICAL",
 };
 
 /**

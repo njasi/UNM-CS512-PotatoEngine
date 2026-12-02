@@ -125,6 +125,14 @@ struct Material {
   uvec4 textures; // see below section (why this struct is defined early)
 };
 
+// material hit wrapper, include material and extra information
+// such as surface normal
+struct MaterialHit {
+  Material mat;
+  bool includeNormal;
+  vec3 normal;
+};
+
 ///////////////////
 // TEXTURE SETUP //
 ///////////////////
@@ -318,7 +326,7 @@ bool isValidMatId(int matId) {
 }
 
 // calculate a material function or evaluate a textured material at a given uv
-Material calculateMaterial(int matId, vec2 uv) {
+MaterialHit calculateMaterialHit(int matId, vec2 uv) {
   Material selected;
 
   if(!isValidMatId(matId)) {
@@ -329,43 +337,52 @@ Material calculateMaterial(int matId, vec2 uv) {
     selected = getMaterial(matId);
   }
 
-  // just check the first texture slot for now cause im tired
-  uint desc = getTextureDescriptor(selected, 0);
-  uint source = texDescriptorSourceType(desc);
-  uint blend = texDescriptorBlendMode(desc);
-  uint type = texDescriptorTextureType(desc);
-  uint index = texDescriptorTextureIndex(desc);
+  MaterialHit hit = MaterialHit(selected, false, vec3(0.));
 
-  // ignore the layer, the val should default to 0
-  // so mats without textures will get labeled with 0...
-  // probably a better way to signal no texture tho...
-  if(blend == BLEND_IGNORE) {
-    return selected;
+  // is there some way we can cache this calculation it wont change for the key of 
+  // matId, uv after all. unless the material is animated I guess
+  for(int i = 0; i < 2; i++) {
+    uint desc = getTextureDescriptor(selected, i);
+    uint type = texDescriptorTextureType(desc);
+    uint blend = texDescriptorBlendMode(desc);
+
+    // ignore the layer, the val should default to 0
+    // so mats without textures will get labeled with 0...
+    // probably a better way to signal no texture tho...
+    if(blend == BLEND_IGNORE) {
+      return hit;
+    }
+
+    vec4 textureColor;
+
+    if(type != TEXTURE_ALBEDO && type != TEXTURE_OPTICS) {
+      continue;
+    }
+
+    uint source = texDescriptorSourceType(desc);
+    uint index = texDescriptorTextureIndex(desc);
+
+    if(source == SOURCE_TEXTURE) {
+      textureColor = sampleTexture(index, uv);
+    } else {
+      textureColor = proceduralTexture(index, uv);
+    }
+
+    // hm probably need a flag for what the texture applies to, 
+    // could use the floats in the .w position of the material as a weight ig
+    // selected.ka = ;
+    if(type == TEXTURE_ALBEDO) {
+      hit.mat.kd = textureColor;
+      hit.mat.ks = textureColor;
+    } else if(type == TEXTURE_OPTICS) {
+      hit.mat.optics.z = textureColor.b;
+      // scale from the 0-1 rgb range to something more usable
+      // i should really note this elsewhere but im tired sorry
+      hit.mat.optics.xy = 32.f * textureColor.xy;
+    }
   }
 
-  vec4 textureColor;
-
-  if(source == SOURCE_TEXTURE) {
-    textureColor = sampleTexture(index, uv);
-  } else {
-    textureColor = proceduralTexture(index, uv);
-  }
-
-  // hm probably need a flag for what the texture applies to, 
-  // could use the floats in the .w position of the material as a weight ig
-  // selected.ka = ;
-  if(type == TEXTURE_ALBEDO) {
-    selected.kd = textureColor;
-    selected.ks = textureColor;
-  } else if(type == TEXTURE_OPTICS) {
-    selected.optics.z = textureColor.b;
-    // scale from the 0-1 rgb range to something more usable
-    // i should really note this elsewhere but im tired sorry
-    selected.optics.xy = 32.f * textureColor.xy;
-  }
-
-  // will also need to make a different wrapper struct to support normals and stuff
-  return selected;
+  return hit;
 }
 
 //////////////////
@@ -1221,42 +1238,52 @@ vec3 traceShadow(HitData hit, Object light, int sampleNum, int lightNum) {
       break;
     }
 
-    Material mat = calculateMaterial(blocker.matId, blocker.uv);
 
-    // check if glass hit
-    if(u_shadowMode == SHADOW_MODE_FAST || !(mat.optics.y > 1.01f)) {
+    if(u_shadowMode == SHADOW_MODE_FAST){
+      return vec3(0.f);
+    }
+    
+    Material overallMat = getMaterial(blocker.matId);
+    
+    // check if it is a glass hit, note this allows us to avoid calculations here 
+    // if the material is not glassy. but it also means you need to properly note if the
+    // material may be refractive in the basic material layout
+    if(!(overallMat.optics.y > 1.01f)) {
       return vec3(0.f);
     }
 
-    // NOTE: this is all pretty much copied from 
-    //       the below refraction code, should it be made into a function?
-    //       so i can avoid duplication?
-    vec3 N = normalize(blocker.normal);
-    vec3 I = lightDir;
-
-    float n1 = 1.0f;
-    // ior mat
-    float ior = mat.optics.y;
-    float n2 = ior;
-    float cosThetaI = dot(-I, N);
-    bool exit = cosThetaI < 0.0f;
-    if(exit) {
-      N = -N;
-      cosThetaI = dot(-I, N);
-      n1 = ior;
-      n2 = 1.0f;
-    }
     // add shadow mode to select fast, simple, TIR
     if(u_shadowMode == SHADOW_MODE_FAST_GLASS) {
       // fast mode, simply update the color when pass through glass
       // dont bother accounting for reflection
       // or refraction, this produces reasonable looking, but not correct
       // color transmission
-      if(!exit) {
-        transmittance *= mix(transmittance, mat.kd.xyz, u_shadowMixRatio);
-        // transmittance = normalize(transmittance);
-      }
+      // if(!exit) {
+      transmittance *= mix(transmittance, overallMat.kd.xyz, u_shadowMixRatio);
+      // transmittance = normalize(transmittance);
+      // }
     } else {
+      MaterialHit matHit = calculateMaterialHit(blocker.matId, blocker.uv);
+      Material mat = matHit.mat;
+
+      // NOTE: this is all pretty much copied from 
+      //       the below refraction code, should it be made into a function?
+      //       so i can avoid duplication?
+      vec3 N = normalize(blocker.normal);
+      vec3 I = lightDir;
+
+      float n1 = 1.0f;
+      // ior mat
+      float ior = mat.optics.y;
+      float n2 = ior;
+      float cosThetaI = dot(-I, N);
+      bool exit = cosThetaI < 0.0f;
+      if(exit) {
+        N = -N;
+        cosThetaI = dot(-I, N);
+        n1 = ior;
+        n2 = 1.0f;
+      }
 
       float eta = n1 / n2;
       float etaSin2I = eta * eta * (1.0f - cosThetaI * cosThetaI);
@@ -1330,7 +1357,8 @@ vec3 trace(Ray ray, int sampleNum) {
       break;
     }
 
-    Material mat = calculateMaterial(hit.matId, hit.uv);
+    MaterialHit matHit = calculateMaterialHit(hit.matId, hit.uv);
+    Material mat = matHit.mat;
 
     // pulled this out of the light hit section again
     if(hit.lightPower > 0.f) {

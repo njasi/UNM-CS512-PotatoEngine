@@ -158,6 +158,7 @@ export default class RayShaderProgram extends ShaderProgram {
       "u_textureLayerCount1",
       "u_textures",
       "u_texturesBaked",
+      "u_maxMaterialLayers"
     ];
 
     for (const loc of defaultLocs) {
@@ -183,6 +184,7 @@ export default class RayShaderProgram extends ShaderProgram {
     this.uniforms.u_maxShadowLayers = 4;
     this.uniforms.u_textures = 0;
     this.uniforms.u_texturesBaked = 1;
+    this.uniforms.u_maxMaterialLayers = 1;
 
     let maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     const maxTextureBytes = maxSize * maxSize * 16;

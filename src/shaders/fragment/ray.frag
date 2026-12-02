@@ -132,6 +132,8 @@ struct MaterialHit {
   Material mat;
   bool includeNormal;
   vec3 normal;
+  bool includeBump;
+  vec3 bump;
 };
 
 ///////////////////
@@ -359,7 +361,7 @@ MaterialHit calculateMaterialHit(int matId, vec2 uv) {
 
     vec4 textureColor;
 
-    if(type != TEXTURE_ALBEDO && type != TEXTURE_OPTICS) {
+    if(type != TEXTURE_ALBEDO && type != TEXTURE_OPTICS && type !=TEXTURE_NORMAL) {
       continue;
     }
 
@@ -378,7 +380,14 @@ MaterialHit calculateMaterialHit(int matId, vec2 uv) {
     if(type == TEXTURE_ALBEDO) {
       hit.mat.kd = textureColor;
       hit.mat.ks = textureColor;
-    } else if(type == TEXTURE_OPTICS) {
+    } else if (type == TEXTURE_NORMAL){
+      hit.normal = normalize(textureColor);
+      hit.includeNormal = true;
+    } else if (type == TEXTURE_BUMP){
+      hit.bump = textureColor;
+      hit.includeBump = true;
+    }
+    else if(type == TEXTURE_OPTICS) {
       hit.mat.optics.z = textureColor.b;
       // scale from the 0-1 rgb range to something more usable
       // i should really note this elsewhere but im tired sorry
@@ -1471,6 +1480,9 @@ vec3 trace(Ray ray, int sampleNum) {
 
       directLightColor += shadowColor * lightColor * light.options.w;
     }
+
+    // TODO actually use the pretty new normal and bump map information
+    // that we have in our materialhit struct
 
     //  (optional) Ambient fill light approximates indirect light we don't trace.
     vec3 shading = mat.ka.xyz * u_ambientStrength + mat.kd.xyz * directLightColor;

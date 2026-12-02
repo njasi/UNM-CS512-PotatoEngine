@@ -340,7 +340,7 @@ MaterialHit calculateMaterialHit(int matId, vec2 uv) {
     selected = getMaterial(matId);
   }
 
-  MaterialHit hit = MaterialHit(selected, false, vec3(0.));
+  MaterialHit hit = MaterialHit(selected, false, vec3(0.), false, vec3(0.));
 
   // is there some way we can cache this calculation it wont change for the key of 
   // matId, uv after all. unless the material is animated I guess
@@ -381,10 +381,10 @@ MaterialHit calculateMaterialHit(int matId, vec2 uv) {
       hit.mat.kd = textureColor;
       hit.mat.ks = textureColor;
     } else if (type == TEXTURE_NORMAL){
-      hit.normal = normalize(textureColor);
+      hit.normal = normalize(textureColor.xyz);
       hit.includeNormal = true;
     } else if (type == TEXTURE_BUMP){
-      hit.bump = textureColor;
+      hit.bump = textureColor.xyz;
       hit.includeBump = true;
     }
     else if(type == TEXTURE_OPTICS) {

@@ -68,6 +68,7 @@ const MAT_BLUE_GLASS = "blueGlass";
 const MAT_GREEN_DIFFUSE = "greenDiffuse";
 const MAT_GLASS_TILE = "glassTile";
 const MAT_IMAGE = "imagemat";
+const OPTICAL_IMAGE = "OPTICAL_IMAGE"
 const MAT_PROCEDURAL_BAKED = "MAT_PROCEDURAL_BAKED";
 let glass;
 
@@ -120,6 +121,21 @@ function addMaterials() {
     ],
   });
 
+  const opticalMaterial = new RayMaterial(OPTICAL_IMAGE, {
+    ka: [0.5, 0.5, 0.5],
+    kd: [0.5, 0.5, 0.5],
+    ks: [0.5, 0.5, 0.5],
+    textureMapLabel: "textureSet",
+    textureInformation: [
+      new RayTextureDescriptor(
+        TD.SOURCE_TEXTURE,
+        TD.BLEND_NORMAL,
+        TD.TEXTURE_OPTICAL,
+        1,
+      ),
+    ],
+  });
+
   const proceduralMaterial = new RayMaterial(MAT_PROCEDURAL_BAKED, {
     ka: [0.5, 0.5, 0.5],
     kd: [0.5, 0.5, 0.5],
@@ -139,6 +155,7 @@ function addMaterials() {
   scene.addMaterial(diffuse, SHADER_PROGRAM_RAY);
   scene.addMaterial(glassTile, SHADER_PROGRAM_RAY);
   scene.addMaterial(imageMaterial, SHADER_PROGRAM_RAY);
+  scene.addMaterial(opticalMaterial, SHADER_PROGRAM_RAY);
   scene.addMaterial(proceduralMaterial, SHADER_PROGRAM_RAY);
 }
 

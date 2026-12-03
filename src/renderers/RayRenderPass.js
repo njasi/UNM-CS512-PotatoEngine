@@ -186,6 +186,7 @@ export default class RayRenderPass extends RenderPass {
       return;
     }
 
+    // Camera uniforms
     shaderProgram.uniforms.u_target = new Float32Array([
       -scene.camera.x,
       -scene.camera.y,
@@ -199,38 +200,35 @@ export default class RayRenderPass extends RenderPass {
 
     shaderProgram.uniforms.u_fov = -scene.camera.fov;
 
+    // Keep resolution synchronized with the render viewport
+    const [, , width, height] = gl.getParameter(gl.VIEWPORT);
+
+    shaderProgram.uniforms.u_resolution = new Float32Array([width, height]);
+
     shaderProgram.uploadSkyUniforms(gl);
 
+    // Bind material textures
     const seenTextures = new Set();
+
     for (const mat of this.materials) {
       const tl = mat.textureMapLabel;
 
       if (tl && !seenTextures.has(tl)) {
         seenTextures.add(tl);
+
         const tex = scene.getTexture(tl);
-        tex.bind(seenTextures.size - 1, scene.gl);
+        const slot = seenTextures.size - 1;
+
+        tex.bind(slot, gl);
+
         gl.uniform1ui(
-          shaderProgram.locs[`u_textureLayerCount${seenTextures.size - 1}`],
+          shaderProgram.locs[`u_textureLayerCount${slot}`],
           tex.layerCount,
         );
       }
     }
 
-    // NOTE: make sure to reserve slots for the texture array and 
-    // the procedural textures even if no material uses them currently
-    const textureSlot = Math.max(seenTextures.size, 2)
-
-    gl.uniform1i(shaderProgram.locs.u_objectData, textureSlot);
-    gl.uniform1i(
-      shaderProgram.locs.u_objectDataWidth,
-      shaderProgram.objectDataTexture.width,
-    );
-
-    gl.uniform1i(shaderProgram.locs.u_lightData, textureSlot + 1);
-    gl.uniform1i(
-      shaderProgram.locs.u_lightDataWidth,
-      shaderProgram.lightDataTexture.width,
-    );
+    const textureSlot = Math.max(seenTextures.size, 2);
 
     shaderProgram.objectDataTexture.uploadObjects(
       gl,
@@ -239,6 +237,11 @@ export default class RayRenderPass extends RenderPass {
       textureSlot,
       shaderProgram.locs.u_objectData,
       shaderProgram.locs.u_objectCount,
+    );
+
+    gl.uniform1i(
+      shaderProgram.locs.u_objectDataWidth,
+      shaderProgram.objectDataTexture.width,
     );
 
     shaderProgram.lightDataTexture.uploadObjects(
@@ -250,6 +253,11 @@ export default class RayRenderPass extends RenderPass {
       shaderProgram.locs.u_lightCount,
     );
 
+    gl.uniform1i(
+      shaderProgram.locs.u_lightDataWidth,
+      shaderProgram.lightDataTexture.width,
+    );
+
     shaderProgram.materialDataTexture.uploadMaterials(
       gl,
       this.materials,
@@ -259,6 +267,25 @@ export default class RayRenderPass extends RenderPass {
       shaderProgram.locs.u_materialDataWidth,
     );
 
+    // Preserve previous rendering state
+    const previousVAO = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const depthTest = gl.isEnabled(gl.DEPTH_TEST);
+    const cullFace = gl.isEnabled(gl.CULL_FACE);
+    const blend = gl.isEnabled(gl.BLEND);
+
+    // Render fullscreen quad
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+
+    gl.bindVertexArray(shaderProgram.vao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Restore previous rendering state
+    gl.bindVertexArray(previousVAO);
+
+    if (depthTest) gl.enable(gl.DEPTH_TEST);
+    if (cullFace) gl.enable(gl.CULL_FACE);
+    if (blend) gl.enable(gl.BLEND);
   }
 }

@@ -36,5 +36,5 @@ void main() {
   vec4 color = sky(ray);
 
   // same gamma correction ray.frag applies, so the sky looks the same in both
-  fragColor = vec4(pow(color.rgb, vec3(1.0f / 2.2f)), color.a);
+  fragColor = color;
 }

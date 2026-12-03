@@ -99,6 +99,10 @@ export default class Scene {
 
     // TODO add better camera settings...
     this.camera = new Camera(this.canvas.width / this.canvas.height);
+    window.addEventListener("resize", () => {
+      this._adjustCameraAspect()
+    });
+    this._adjustCameraAspect()
 
     this.updateCB = undefined;
     this.sceneUpdateCB = undefined;
@@ -115,6 +119,14 @@ export default class Scene {
     // ping & pong pass results
     this.createRenderTarget(RenderPass.TARGET_PING);
     this.createRenderTarget(RenderPass.TARGET_PONG);
+  }
+
+  /**
+   * Adjust the camera aspect based on the true size of the canvas
+   */
+  _adjustCameraAspect(){
+    const { width, height } = this.canvas.getBoundingClientRect();
+      this.camera.aspect = width / height;
   }
 
   ///////////////////////
@@ -363,10 +375,20 @@ export default class Scene {
   ) {
     // eg "ray.frag" with { "sky.frag": "./mySky.frag" } -> "ray+mySky.frag"
     const swapSuffix = Object.values(includes)
-      .map((url) => "+" + url.split("/").pop().replace(/\.[^.]*$/, ""))
+      .map(
+        (url) =>
+          "+" +
+          url
+            .split("/")
+            .pop()
+            .replace(/\.[^.]*$/, ""),
+      )
       .join("");
     const defaultLabel = (url, ext) =>
-      url.split("/").pop().replace(new RegExp(`\\${ext}$`), swapSuffix + ext);
+      url
+        .split("/")
+        .pop()
+        .replace(new RegExp(`\\${ext}$`), swapSuffix + ext);
     vertLabel ??= defaultLabel(vertShaderUrl, ".vert");
     fragLabel ??= defaultLabel(fragShaderUrl, ".frag");
 
@@ -941,7 +963,9 @@ export default class Scene {
       }
     }
 
-    this.sceneUpdateCB = nextState.update ? nextState.update.bind(this) : undefined;
+    this.sceneUpdateCB = nextState.update
+      ? nextState.update.bind(this)
+      : undefined;
     this.currentSceneState = name;
 
     if (nextState.onEnter) {
@@ -953,7 +977,6 @@ export default class Scene {
 
     const rayPass = this.getRenderPass(RayRenderPass.RENDER_PASS_RAY);
   }
-  
 
   /////////////////////////////
   // SCENE UPDATE MANAGEMENT //

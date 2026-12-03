@@ -50,11 +50,6 @@ export default class Scene {
   constructor(canvasID) {
     this.label = canvasID;
     this.canvas = document.getElementById(canvasID);
-    window.addEventListener("resize", () => {
-      const { width, height } = this.canvas.getBoundingClientRect();
-      this.camera.aspect = width / height;
-    });
-
     this.gl = this.canvas.getContext("webgl2");
 
     if (!this.gl) {
@@ -104,6 +99,10 @@ export default class Scene {
 
     // TODO add better camera settings...
     this.camera = new Camera(this.canvas.width / this.canvas.height);
+    window.addEventListener("resize", () => {
+      this._adjustCameraAspect()
+    });
+    this._adjustCameraAspect()
 
     this.updateCB = undefined;
     this.sceneUpdateCB = undefined;
@@ -120,6 +119,14 @@ export default class Scene {
     // ping & pong pass results
     this.createRenderTarget(RenderPass.TARGET_PING);
     this.createRenderTarget(RenderPass.TARGET_PONG);
+  }
+
+  /**
+   * Adjust the camera aspect based on the true size of the canvas
+   */
+  _adjustCameraAspect(){
+    const { width, height } = this.canvas.getBoundingClientRect();
+      this.camera.aspect = width / height;
   }
 
   ///////////////////////

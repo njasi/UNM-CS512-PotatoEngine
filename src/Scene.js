@@ -50,6 +50,11 @@ export default class Scene {
   constructor(canvasID) {
     this.label = canvasID;
     this.canvas = document.getElementById(canvasID);
+    window.addEventListener("resize", () => {
+      const { width, height } = this.canvas.getBoundingClientRect();
+      this.camera.aspect = width / height;
+    });
+
     this.gl = this.canvas.getContext("webgl2");
 
     if (!this.gl) {
@@ -363,10 +368,20 @@ export default class Scene {
   ) {
     // eg "ray.frag" with { "sky.frag": "./mySky.frag" } -> "ray+mySky.frag"
     const swapSuffix = Object.values(includes)
-      .map((url) => "+" + url.split("/").pop().replace(/\.[^.]*$/, ""))
+      .map(
+        (url) =>
+          "+" +
+          url
+            .split("/")
+            .pop()
+            .replace(/\.[^.]*$/, ""),
+      )
       .join("");
     const defaultLabel = (url, ext) =>
-      url.split("/").pop().replace(new RegExp(`\\${ext}$`), swapSuffix + ext);
+      url
+        .split("/")
+        .pop()
+        .replace(new RegExp(`\\${ext}$`), swapSuffix + ext);
     vertLabel ??= defaultLabel(vertShaderUrl, ".vert");
     fragLabel ??= defaultLabel(fragShaderUrl, ".frag");
 
@@ -941,7 +956,9 @@ export default class Scene {
       }
     }
 
-    this.sceneUpdateCB = nextState.update ? nextState.update.bind(this) : undefined;
+    this.sceneUpdateCB = nextState.update
+      ? nextState.update.bind(this)
+      : undefined;
     this.currentSceneState = name;
 
     if (nextState.onEnter) {
@@ -953,7 +970,6 @@ export default class Scene {
 
     const rayPass = this.getRenderPass(RayRenderPass.RENDER_PASS_RAY);
   }
-  
 
   /////////////////////////////
   // SCENE UPDATE MANAGEMENT //

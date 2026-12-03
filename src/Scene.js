@@ -179,7 +179,7 @@ export default class Scene {
       for (const child of obj.children) {
         this.addObject(
           child,
-          programLabel,
+          child.programLabel || programLabel,
           child.materialLabel || materialLabel,
           {
             child: true,
@@ -1239,7 +1239,6 @@ export default class Scene {
 
     for (const [label, pass] of this.passes) {
       if (!pass.enabled) {
-        console.log("skipping pass", label)
         continue;
       }
       const inputs = pass.selectInputRenderTargets(this);

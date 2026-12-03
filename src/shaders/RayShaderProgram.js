@@ -122,15 +122,7 @@ export default class RayShaderProgram extends ShaderProgram {
 
     gl.bindAttribLocation(this.program, 0, "position");
 
-    gl.bindVertexArray(gl.createVertexArray());
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.enableVertexAttribArray(0);
+    this.vao = gl.createVertexArray();
 
     const defaultLocs = [
       "u_glassMode",

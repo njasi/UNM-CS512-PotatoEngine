@@ -1,5 +1,7 @@
 #version 300 es
 precision highp float;
+precision highp sampler2D;
+precision highp int;
 precision highp sampler2DArray;
 // calculated from the max possible with the object struct in a block
 // ie  
@@ -213,9 +215,9 @@ uint packTexDescriptor(
 // get the descriptor out of a material
 // slot ranges from 0 to 7
 uint getTextureDescriptor(Material mat, int slot) {
-  uint packed = mat.textures[slot / 2];
+  uint packedValue = mat.textures[slot / 2];
   uint shift = uint((slot % 2) * 16);
-  return (packed >> shift) & 0xFFFFu;
+  return (packedValue >> shift) & 0xFFFFu;
 }
 
 // checkerboard texture pattern based on the provided plane pattern
@@ -1049,7 +1051,10 @@ bool intersectObject(
   // check against cheap sphere before doing expensive ray transforms
   Sphere test = Sphere(obj.testCenterRadius.xyz, obj.testCenterRadius.w);
   float testT;
-  if(obj.meta.w != OBJECT_TRANSFORM_TRANSLATE_ONLY && !intersectSphere(test, worldRay, testT)) {
+  if(obj.meta.w != OBJECT_TRANSFORM_TRANSLATE_ONLY && 
+     test.radius >= 0.0f && 
+     !intersectSphere(test, worldRay, testT)
+  ) {
     return false;
   }
 

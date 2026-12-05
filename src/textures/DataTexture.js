@@ -135,30 +135,45 @@ export default class DataTexture {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-    if (resized) {
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA32F,
-        this.width,
-        this.height,
-        0,
-        gl.RGBA,
-        gl.FLOAT,
-        floats,
-      );
-    } else {
-      gl.texSubImage2D(
-        gl.TEXTURE_2D,
-        0,
-        0,
-        0,
-        this.width,
-        this.height,
-        gl.RGBA,
-        gl.FLOAT,
-        floats,
-      );
+    // a more robust upload method ensuring we dont break if global webgl
+    // state is modified elsewhere; notably here we check flip y & premult since that
+    // was the main issue found in danceDanceDANCE, other checks can be added later
+    // if needed ig
+    const previousFlipY = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+    const previousPremultiply = gl.getParameter(
+      gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,
+    );
+    try {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      if (resized) {
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA32F,
+          this.width,
+          this.height,
+          0,
+          gl.RGBA,
+          gl.FLOAT,
+          floats,
+        );
+      } else {
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          0,
+          this.width,
+          this.height,
+          gl.RGBA,
+          gl.FLOAT,
+          floats,
+        );
+      }
+    } finally {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, previousFlipY);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, previousPremultiply);
     }
   }
 }

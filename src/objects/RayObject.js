@@ -226,57 +226,71 @@ export default class RayObject extends SceneObject {
    * roughly calculate the hit radius of the object
    * @returns {number}
    */
-  getRadius() {
+  getRadius(mat = this.M) {
+    const r = Math.abs(this.radius ?? 0);
+    const h = Math.abs(this.height ?? 1) / 2;
     let radius;
-    switch (this.type) {
+    switch (Math.abs(this.type)) {
       case RayObject.OBJECT_TYPE_SPHERE:
-      case RayObject.OBJECT_TYPE_INVERTED_SPHERE:
-        radius = this.radius;
+        radius = r;
         break;
       case RayObject.OBJECT_TYPE_CUBE:
-      case RayObject.OBJECT_TYPE_INVERTED_CUBE:
-        // (sqrt 2)
-        radius = this.halfSize * 1.414213 * 1.5;
+        radius = Math.sqrt(3) * Math.abs(this.halfSize ?? 0);
         break;
       case RayObject.OBJECT_TYPE_CONE:
-      case RayObject.OBJECT_TYPE_INVERTED_CONE:
-        radius = Math.max(this.radius, this.height);
+      case RayObject.OBJECT_TYPE_CYLINDER:
+        radius = Math.hypot(r * (1 + Math.max(0, this.bulge ?? 0)), h);
         break;
       case RayObject.OBJECT_TYPE_TORUS:
-      case RayObject.OBJECT_TYPE_INVERTED_TORUS:
-        radius = this.radius + this.radiusMinor;
-        break;
-      case RayObject.OBJECT_TYPE_CYLINDER:
-      case RayObject.OBJECT_TYPE_INVERTED_CYLINDER:
-        radius = Math.max(this.radius, this.height);
+        radius = r + Math.abs(this.radiusMinor ?? 0.25);
         break;
       case RayObject.OBJECT_TYPE_PLANE:
-      case RayObject.OBJECT_TYPE_INVERTED_PLANE:
-        if (this.width < 0 || this.depth < 0) {
-          radius = 100;
-        } else {
-          // (sqrt 2)
-          radius = Math.max(this.width, this.depth) * 1.414213 * 1.5;
-        }
+        if (!(this.width > 0) || !(this.depth > 0)) return -1;
+        radius = Math.hypot(this.width / 2, this.depth / 2);
+        break;
       case RayObject.OBJECT_TYPE_RECT:
-      case RayObject.OBJECT_TYPE_INVERTED_RECT:
-        radius = Math.max(this.width, this.depth, this.height) * 1.414213;
+        radius = Math.hypot(this.width / 2, this.depth / 2, this.height / 2);
+        break;
+      default:
+        return -1; // no safe finite bound; do not cull
     }
-    return radius * Math.max(...this.scale);
+
+    if (!mat || mat.length !== 16) {
+      return radius * Math.max(...this.scale.map(Math.abs));
+    }
+
+    // compute conservative stretch including inherited from parent matricies
+    // only have to ref the top left 3x3 an get a high bounding estimate on eigen val
+    const dot = (i, j) =>
+      mat[i] * mat[j] + mat[i + 1] * mat[j + 1] + mat[i + 2] * mat[j + 2];
+    const cols = [0, 4, 8];
+    const stretch = Math.sqrt(
+      Math.max(
+        ...cols.map((i) =>
+          cols.reduce((sum, j) => sum + Math.abs(dot(i, j)), 0),
+        ),
+      ),
+    );
+
+    return radius * stretch * (1 + 1e-6);
   }
 
   /**
-   * Check if the object is only being transformed so we can avoid using the mat4 transform
-   * to move ray into object space and normal into world space, and instead use the js calculated center
+   * check if is translate only inclusing the parent transform, not just the local stuff
+   * like before
    */
-  isTranslateOnly() {
+  isTranslateOnly(mat = this.M) {
+    if (!mat || mat.length !== 16) return false;
     return (
-      this.rotation[0] == 0 &&
-      this.rotation[1] == 0 &&
-      this.rotation[2] == 0 &&
-      this.scale[0] == 1 &&
-      this.scale[1] == 1 &&
-      this.scale[2] == 1
+      mat[0] === 1 &&
+      mat[1] === 0 &&
+      mat[2] === 0 &&
+      mat[4] === 0 &&
+      mat[5] === 1 &&
+      mat[6] === 0 &&
+      mat[8] === 0 &&
+      mat[9] === 0 &&
+      mat[10] === 1
     );
   }
 
@@ -317,7 +331,7 @@ export default class RayObject extends SceneObject {
       this.castShadow ? this.faces : -1 * this.faces,
       true,
     );
-    view.setInt32(12 + offset, this.isTranslateOnly() ? 1 : 0, true);
+    view.setInt32(12 + offset, this.isTranslateOnly(mat) ? 1 : 0, true);
 
     // vec4 centerRadius (offset 16)
     let size = 0;
@@ -393,7 +407,7 @@ export default class RayObject extends SceneObject {
     view.setFloat32(48 + offset, worldCenter[0], true);
     view.setFloat32(52 + offset, worldCenter[1], true);
     view.setFloat32(56 + offset, worldCenter[2], true);
-    view.setFloat32(60 + offset, this.getRadius(), true);
+    view.setFloat32(60 + offset, this.getRadius(mat), true);
 
     for (let i = 0; i < 4; i++) {
       view.setFloat32(64 + i * 4 + offset, this.uvBounds[i], true);

@@ -38,7 +38,8 @@ const PROPERTY_TYPES = {
 // the sync structure i landed on below can just bypass this tbh
 let activeTarget;
 // sync functions to call to update the panel readouts
-let activeSync;
+let activeSync = new Map();
+let refreshActiveTab;
 let doSync = false;
 
 /**
@@ -355,7 +356,7 @@ function appendInputControlRow(target, property, config, scene, panel) {
     const group = document.createElement("div");
     group.className = "d-flex gap-1";
 
-    if(!target[property]){
+    if (!target[property]) {
       return;
     }
 
@@ -388,11 +389,8 @@ function appendInputControlRow(target, property, config, scene, panel) {
     if (type === "boolean") {
       input.type = "checkbox";
       input.classList.add("form-check-input", "mt-0");
-      input.classList.remove("form-control")
-      input.addEventListener(
-        "input",
-        updatePropertyHandler(target, property)
-      )
+      input.classList.remove("form-control");
+      input.addEventListener("input", updatePropertyHandler(target, property));
       syncFunction = () => {
         input.checked = Boolean(target[property]);
       };
@@ -442,6 +440,7 @@ function appendInputControlRow(target, property, config, scene, panel) {
  * Sync the currenty properties in the target
  */
 export function syncProperties() {
+  refreshActiveTab?.();
   if (doSync) {
     for (const sync of activeSync.values()) {
       sync();
@@ -480,6 +479,9 @@ export function makeEditorTabs(
   }
 
   container.innerHTML = "";
+  activeTarget = undefined;
+  activeSync = new Map();
+  refreshActiveTab = undefined;
 
   // make the tab selector area
   const tabList = document.createElement("div");
@@ -544,8 +546,21 @@ export function makeEditorTabs(
       }
     }
     // clear the sync functions right away so we dont get any mess happening
+    activeTarget = undefined;
     activeSync = new Map();
-    tabs.get(id)?.render?.();
+    const tab = tabs.get(id);
+    tab?.render?.();
+
+    let lastSceneState = scene.currentSceneState;
+    refreshActiveTab = () => {
+      const switched = lastSceneState !== scene.currentSceneState;
+      lastSceneState = scene.currentSceneState;
+      if (tab?.refresh) {
+        tab.refresh(switched);
+      } else if (switched) {
+        tab?.render?.();
+      }
+    };
   }
 
   /**
@@ -554,77 +569,92 @@ export function makeEditorTabs(
    * no reason you couldnt throw another collection in there to debug
    * @param {string} id event id
    * @param {string} label  human label
-   * @param {*} collection  the collection to read data from (map from scene.something)
+   * @param {Function} getCollection  returns the current scene Map
    */
-  function addSelectorTab(id, label, collection) {
+  function addSelectorTab(id, label, getCollection) {
     const pane = addTab(id, label);
-
-    // initial select region
     const select = document.createElement("select");
     select.className = "form-select";
     select.setAttribute("aria-label", `Select ${label.toLowerCase()}`);
     const propertyPanel = document.createElement("div");
     propertyPanel.className = "mt-1";
-
     pane.append(select, propertyPanel);
 
-    const entries = collection ? [...collection.entries()] : [];
+    let previousEntries = [];
 
-    /**
-     * (re)Populate the item selector
-     */
-    function populateSelect(val = undefined) {
-      let entries = collection.entries();
+    function readEntries() {
+      return [...getCollection()].map(([key, item]) => [key, item, item.label]);
+    }
+
+    function populateSelect(entries) {
+      const previousKey = select.selectedIndex >= 0 ? select.value : undefined;
       select.innerHTML = "";
-      if (entries.length === 0) {
+      select.disabled = entries.length === 0;
+
+      if (!entries.length) {
         const option = document.createElement("option");
         option.value = "";
         option.textContent = `No ${label.toLowerCase()} available`;
         select.appendChild(option);
-        select.disabled = true;
         return;
       }
 
-      // will have to update this for entries that get added on the fly
-      // like new objects in the scene, but this should do for now
-      entries.forEach(([, item], index) => {
+      for (const [key, item, itemLabel] of entries) {
         const option = document.createElement("option");
-        option.value = String(index);
-        // in case there isnt a label on a collection type we throw in
+        option.value = key;
         option.textContent =
-          item.label ?? `Unlabeled ${label.toLowerCase()} ${index} `;
+          itemLabel ?? `Unlabeled ${label.toLowerCase()} ${key}`;
         select.appendChild(option);
-      });
+      }
 
-      if (val) {
-        select.value = val;
+      if (entries.some(([key]) => key === previousKey)) {
+        select.value = previousKey;
+      } else {
+        select.selectedIndex = 0;
       }
     }
 
-    /**
-     * Render the selected entry into the editor pabel
-     */
     function renderSelected() {
-      const entry = entries[Number(select.value)];
-
-      if (!entry) {
+      const item = select.disabled
+        ? undefined
+        : getCollection().get(select.value);
+      if (!item) {
         propertyPanel.innerHTML = "";
+        activeTarget = undefined;
+        activeSync = new Map();
         return;
       }
-
-      const [, item] = entry;
       createPanel(item, undefined, scene, propertyPanel);
+    }
 
-      populateSelect(select.value);
+    function refresh(force = false) {
+      const entries = readEntries();
+      const changed =
+        entries.length !== previousEntries.length ||
+        entries.some(([key, item, itemLabel], i) => {
+          const old = previousEntries[i];
+          return (
+            !old || key !== old[0] || item !== old[1] || itemLabel !== old[2]
+          );
+        });
+
+      if (force || changed) {
+        previousEntries = entries;
+        populateSelect(entries);
+        renderSelected();
+      }
     }
 
     select.addEventListener("change", () => {
       if (!pane.hidden) {
+        refresh();
         renderSelected();
       }
     });
 
-    tabs.get(id).render = renderSelected;
+    const tab = tabs.get(id);
+    tab.render = () => refresh(true);
+    tab.refresh = refresh;
   }
 
   // default controls pane pulled from the html content
@@ -635,11 +665,11 @@ export function makeEditorTabs(
   }
 
   // add all the generic selector tabs
-  addSelectorTab("objects", "Objects", scene.objects);
-  addSelectorTab("lights", "Lights", scene.lights);
-  addSelectorTab("materials", "Materials", scene.materials);
-  addSelectorTab("textures", "Textures", scene.textures);
-  addSelectorTab("programs", "Programs", scene.programs);
+  addSelectorTab("objects", "Objects", () => scene.objects);
+  addSelectorTab("lights", "Lights", () => scene.lights);
+  addSelectorTab("materials", "Materials", () => scene.materials);
+  addSelectorTab("textures", "Textures", () => scene.textures);
+  addSelectorTab("programs", "Programs", () => scene.programs);
 
   // add the two single instance tabs
   const cameraPane = addTab("camera-settings", "Camera");
